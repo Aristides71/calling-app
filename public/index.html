@@ -22,7 +22,21 @@
             <a href="/api/blocklist.vcf" class="btn-export" style="display: inline-block; margin-top: 10px; text-decoration: none; padding: 8px 16px; background: #e74c3c; color: white; border-radius: 20px; font-size: 0.9rem;">
                 📥 Baixar Lista de Bloqueio
             </a>
+            <button id="toggle-instructions-btn" style="margin-top: 10px; padding: 8px 16px; background: #74b9ff; color: white; border: none; border-radius: 20px; font-size: 0.9rem; cursor: pointer; margin-left: 5px;">
+                ℹ️ Como Bloquear
+            </button>
         </header>
+
+        <div id="instructions" class="instructions-box hidden">
+            <h3>Como ativar o bloqueio automático:</h3>
+            <ol>
+                <li>Clique no botão <strong>📥 Baixar Lista de Bloqueio</strong> acima.</li>
+                <li>Abra o arquivo <code>blocklist.vcf</code> baixado no seu celular.</li>
+                <li>Salve o contato sugerido (ex: <em>🚫 Bloqueador Comunitário</em>).</li>
+                <li>Vá na sua agenda de contatos, encontre esse contato e selecione a opção <strong>Bloquear este chamador</strong> (iOS) ou <strong>Adicionar à lista negra / Encaminhar para correio de voz</strong> (Android).</li>
+            </ol>
+            <p style="margin-top: 10px; font-size: 0.9rem; color: #555;">💡 <em>Ao fazer isso, todos os números desta lista serão bloqueados automaticamente. Baixe a lista novamente periodicamente para atualizar.</em></p>
+        </div>
 
         <section class="search-section">
             <input type="text" id="search-input" placeholder="Digite um número para consultar...">

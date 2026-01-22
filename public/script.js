@@ -29,6 +29,20 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Toggle Instructions
+    const toggleBtn = document.getElementById('toggle-instructions-btn');
+    const instructionsDiv = document.getElementById('instructions');
+    
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+            instructionsDiv.classList.toggle('hidden');
+            // Smooth scroll to instructions if visible
+            if (!instructionsDiv.classList.contains('hidden')) {
+                instructionsDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
+
     // Search
     document.getElementById('search-btn').addEventListener('click', async () => {
         const number = document.getElementById('search-input').value.trim();

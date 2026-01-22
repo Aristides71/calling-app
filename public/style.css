@@ -154,6 +154,29 @@ th {
     display: none !important;
 }
 
+.instructions-box {
+    background: #eef2f7;
+    padding: 20px;
+    border-radius: 10px;
+    margin-bottom: 30px;
+    text-align: left;
+    border-left: 5px solid var(--secondary-color);
+}
+
+.instructions-box h3 {
+    color: var(--secondary-color);
+    margin-bottom: 15px;
+}
+
+.instructions-box ol {
+    margin-left: 20px;
+    line-height: 1.8;
+}
+
+.instructions-box li {
+    margin-bottom: 8px;
+}
+
 @media (max-width: 600px) {
     .search-section {
         flex-direction: column;

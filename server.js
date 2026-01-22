@@ -195,6 +195,32 @@ app.post('/api/numbers', async (req, res) => {
     }
 });
 
+// Export VCF (vCard) for contact blocking
+app.get('/api/blocklist.vcf', async (req, res) => {
+    try {
+        const result = await queryDB("SELECT phone_number FROM blocked_numbers");
+        
+        let vcfContent = "BEGIN:VCARD\nVERSION:3.0\nFN:🚫 Bloqueador Comunitário\n";
+        
+        result.rows.forEach(row => {
+            // Remove non-digits for cleaner vCard TEL
+            const cleanNum = row.phone_number.replace(/\D/g, '');
+            if (cleanNum) {
+                vcfContent += `TEL;TYPE=CELL:${cleanNum}\n`;
+            }
+        });
+        
+        vcfContent += "END:VCARD";
+        
+        res.setHeader('Content-Type', 'text/vcard');
+        res.setHeader('Content-Disposition', 'attachment; filename="blocklist.vcf"');
+        res.send(vcfContent);
+        
+    } catch (err) {
+        res.status(500).send("Erro ao gerar lista de bloqueio.");
+    }
+});
+
 // Start server
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor rodando na porta ${PORT}`);

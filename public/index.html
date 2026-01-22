@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bloqueador de Chamadas - Base Comunitária</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚫 Bloqueador Comunitário</h1>
+            <p>Consulte e denuncie números de telemarketing, golpes e spam.</p>
+        </header>
+
+        <section class="search-section">
+            <input type="text" id="search-input" placeholder="Digite um número para consultar...">
+            <button id="search-btn">🔍 Verificar</button>
+        </section>
+
+        <div id="search-result" class="hidden"></div>
+
+        <section class="report-section">
+            <h2>Denunciar um Número</h2>
+            <form id="report-form">
+                <div class="form-group">
+                    <label for="phone">Número de Telefone</label>
+                    <input type="text" id="phone" name="phone" placeholder="(XX) XXXXX-XXXX" required>
+                </div>
+                <div class="form-group">
+                    <label for="category">Categoria</label>
+                    <select id="category" name="category">
+                        <option value="telemarketing">Telemarketing</option>
+                        <option value="golpe">Golpe / Fraude</option>
+                        <option value="cobranca">Cobrança Indevida</option>
+                        <option value="silenciosa">Chamada Silenciosa</option>
+                        <option value="outro">Outro</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="description">Descrição (Opcional)</label>
+                    <textarea id="description" name="description" placeholder="Ex: Ligam e desligam, oferecem plano X..."></textarea>
+                </div>
+                <button type="submit" class="btn-submit">Denunciar Número</button>
+            </form>
+        </section>
+
+        <section class="list-section">
+            <h2>Últimos Números Denunciados</h2>
+            <div class="table-container">
+                <table id="numbers-table">
+                    <thead>
+                        <tr>
+                            <th>Número</th>
+                            <th>Categoria</th>
+                            <th>Denúncias</th>
+                            <th>Data</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Linhas serão adicionadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

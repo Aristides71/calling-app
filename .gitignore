@@ -1,0 +1,5 @@
+node_modules/
+.env
+numbers.db
+*.log
+.DS_Store

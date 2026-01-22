@@ -1,7 +1,8 @@
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
 const cors = require('cors');
 const path = require('path');
+const { Pool } = require('pg');
+const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -11,17 +12,30 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Database Setup
-const db = new sqlite3.Database('./numbers.db', (err) => {
-    if (err) {
-        console.error('Erro ao conectar ao banco de dados:', err.message);
-    } else {
-        console.log('Conectado ao banco de dados SQLite.');
-        createTable();
-    }
-});
+// Database Abstraction
+let db;
+const isPostgres = !!process.env.DATABASE_URL;
 
-function createTable() {
+if (isPostgres) {
+    // Postgres Connection (Render)
+    db = new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false }
+    });
+    console.log('Conectado ao banco de dados PostgreSQL.');
+    createTablePostgres();
+} else {
+    // SQLite Connection (Local)
+    db = new sqlite3.Database('./numbers.db', (err) => {
+        if (err) console.error(err.message);
+        else {
+            console.log('Conectado ao banco de dados SQLite.');
+            createTableSQLite();
+        }
+    });
+}
+
+function createTableSQLite() {
     db.run(`CREATE TABLE IF NOT EXISTS blocked_numbers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         phone_number TEXT NOT NULL UNIQUE,
@@ -32,42 +46,94 @@ function createTable() {
     )`);
 }
 
+async function createTablePostgres() {
+    try {
+        await db.query(`CREATE TABLE IF NOT EXISTS blocked_numbers (
+            id SERIAL PRIMARY KEY,
+            phone_number TEXT NOT NULL UNIQUE,
+            description TEXT,
+            category TEXT,
+            reported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            reports_count INTEGER DEFAULT 1
+        )`);
+    } catch (err) {
+        console.error('Erro ao criar tabela PG:', err);
+    }
+}
+
+// Helper for DB queries to unify API
+async function queryDB(sql, params = []) {
+    if (isPostgres) {
+        // Convert params ? to $1, $2, etc.
+        let paramIndex = 1;
+        const pgSql = sql.replace(/\?/g, () => `$${paramIndex++}`);
+        try {
+            const res = await db.query(pgSql, params);
+            return { rows: res.rows, row: res.rows[0], lastID: res.rows[0]?.id }; // Return structure
+        } catch (err) {
+            throw err;
+        }
+    } else {
+        return new Promise((resolve, reject) => {
+            if (sql.trim().toUpperCase().startsWith('SELECT')) {
+                if (sql.includes('LIMIT 1') || sql.includes('WHERE phone_number = ?')) {
+                     // For single row fetch emulation (simplification)
+                     // Actually db.all works fine for all, but let's be consistent with usage
+                     // If the query is meant to be a single fetch in the code below, we handle it there.
+                     // But for generic 'queryDB', let's use db.all and return rows.
+                     db.all(sql, params, (err, rows) => {
+                         if (err) reject(err);
+                         else resolve({ rows, row: rows[0] });
+                     });
+                } else {
+                    db.all(sql, params, (err, rows) => {
+                        if (err) reject(err);
+                        else resolve({ rows });
+                    });
+                }
+            } else {
+                // INSERT, UPDATE
+                db.run(sql, params, function(err) {
+                    if (err) reject(err);
+                    else resolve({ lastID: this.lastID, changes: this.changes });
+                });
+            }
+        });
+    }
+}
+
 // Routes
 
-// List all numbers (with pagination ideally, but simple for now)
-app.get('/api/numbers', (req, res) => {
-    const sql = "SELECT * FROM blocked_numbers ORDER BY reported_at DESC";
-    db.all(sql, [], (err, rows) => {
-        if (err) {
-            res.status(400).json({ "error": err.message });
-            return;
-        }
-        res.json({
-            "message": "success",
-            "data": rows
-        });
-    });
+// List all numbers
+app.get('/api/numbers', async (req, res) => {
+    try {
+        const result = await queryDB("SELECT * FROM blocked_numbers ORDER BY reported_at DESC");
+        res.json({ "message": "success", "data": result.rows });
+    } catch (err) {
+        res.status(400).json({ "error": err.message });
+    }
 });
 
 // Search for a specific number
-app.get('/api/check/:number', (req, res) => {
-    const number = req.params.number;
-    const sql = "SELECT * FROM blocked_numbers WHERE phone_number = ?";
-    db.get(sql, [number], (err, row) => {
-        if (err) {
-            res.status(400).json({ "error": err.message });
-            return;
-        }
-        if (row) {
-            res.json({ "found": true, "data": row });
+app.get('/api/check/:number', async (req, res) => {
+    try {
+        const number = req.params.number;
+        // Note: SQLite and PG handle '?' differently in my helper, but standard SQL is fine.
+        // For PG I convert ? to $i in queryDB.
+        const result = await queryDB("SELECT * FROM blocked_numbers WHERE phone_number = ?", [number]);
+        
+        if (result.row) {
+            res.json({ "found": true, "data": result.row });
         } else {
             res.json({ "found": false });
         }
-    });
+    } catch (err) {
+        res.status(400).json({ "error": err.message });
+    }
 });
 
 // Add a new number
-app.post('/api/numbers', (req, res) => {
+app.post('/api/numbers', async (req, res) => {
     const { phone_number, description, category } = req.body;
     
     if (!phone_number) {
@@ -75,46 +141,38 @@ app.post('/api/numbers', (req, res) => {
         return;
     }
 
-    // Check if exists first
-    const checkSql = "SELECT * FROM blocked_numbers WHERE phone_number = ?";
-    db.get(checkSql, [phone_number], (err, row) => {
-        if (err) {
-            res.status(400).json({ "error": err.message });
-            return;
-        }
-
-        if (row) {
-            // Update report count if already exists
-            const updateSql = "UPDATE blocked_numbers SET reports_count = reports_count + 1, description = ? WHERE id = ?";
-            // Append description if new one provided? For now just keep latest or concatenate? 
-            // Let's just update the count and maybe update description if provided
+    try {
+        const check = await queryDB("SELECT * FROM blocked_numbers WHERE phone_number = ?", [phone_number]);
+        
+        if (check.row) {
+            // Update
+            const row = check.row;
             const newDesc = description ? (row.description + " | " + description) : row.description;
+            await queryDB("UPDATE blocked_numbers SET reports_count = reports_count + 1, description = ? WHERE id = ?", [newDesc, row.id]);
             
-            db.run(updateSql, [newDesc, row.id], function(err) {
-                if (err) {
-                    res.status(400).json({ "error": err.message });
-                    return;
-                }
-                res.json({
-                    "message": "updated",
-                    "data": { id: row.id, phone_number, reports_count: row.reports_count + 1 }
-                });
+            res.json({
+                "message": "updated",
+                "data": { id: row.id, phone_number, reports_count: row.reports_count + 1 }
             });
         } else {
-            // Insert new
-            const insertSql = "INSERT INTO blocked_numbers (phone_number, description, category) VALUES (?,?,?)";
-            db.run(insertSql, [phone_number, description, category], function(err) {
-                if (err) {
-                    res.status(400).json({ "error": err.message });
-                    return;
-                }
-                res.json({
-                    "message": "created",
-                    "data": { id: this.lastID, phone_number, description, category }
-                });
+            // Insert
+            // For Postgres, we need RETURNING id to get the ID, SQLite uses this.lastID
+            let insertSql = "INSERT INTO blocked_numbers (phone_number, description, category) VALUES (?,?,?)";
+            if (isPostgres) insertSql += " RETURNING id";
+            
+            const result = await queryDB(insertSql, [phone_number, description, category]);
+            
+            // In PG result.rows[0].id is the ID. In SQLite result.lastID is the ID.
+            const newId = isPostgres ? result.rows[0].id : result.lastID;
+
+            res.json({
+                "message": "created",
+                "data": { id: newId, phone_number, description, category }
             });
         }
-    });
+    } catch (err) {
+        res.status(400).json({ "error": err.message });
+    }
 });
 
 // Start server

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: calling-app
+    env: node
+    region: oregon
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: calling-app-db
+          property: connectionString
+
+databases:
+  - name: calling-app-db
+    region: oregon
+    plan: free # Nota: O plano Free do Postgres expira após 30 dias se não for atualizado.
+    databaseName: calling_app
+    user: calling_user

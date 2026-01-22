@@ -3,8 +3,13 @@ const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
 const sqlite3 = require('sqlite3').verbose();
+const http = require('http');
+const { Server } = require("socket.io");
 
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
 const PORT = process.env.PORT || 3000;
 
 // Middleware
@@ -102,6 +107,14 @@ async function queryDB(sql, params = []) {
     }
 }
 
+// Socket.io Connection
+io.on('connection', (socket) => {
+    console.log('Um usuário conectou');
+    socket.on('disconnect', () => {
+        console.log('Usuário desconectou');
+    });
+});
+
 // Routes
 
 // List all numbers
@@ -144,16 +157,18 @@ app.post('/api/numbers', async (req, res) => {
     try {
         const check = await queryDB("SELECT * FROM blocked_numbers WHERE phone_number = ?", [phone_number]);
         
+        let responseData;
+
         if (check.row) {
             // Update
             const row = check.row;
             const newDesc = description ? (row.description + " | " + description) : row.description;
             await queryDB("UPDATE blocked_numbers SET reports_count = reports_count + 1, description = ? WHERE id = ?", [newDesc, row.id]);
             
-            res.json({
+            responseData = {
                 "message": "updated",
-                "data": { id: row.id, phone_number, reports_count: row.reports_count + 1 }
-            });
+                "data": { id: row.id, phone_number, reports_count: row.reports_count + 1, category: row.category, reported_at: row.reported_at }
+            };
         } else {
             // Insert
             // For Postgres, we need RETURNING id to get the ID, SQLite uses this.lastID
@@ -165,17 +180,22 @@ app.post('/api/numbers', async (req, res) => {
             // In PG result.rows[0].id is the ID. In SQLite result.lastID is the ID.
             const newId = isPostgres ? result.rows[0].id : result.lastID;
 
-            res.json({
+            responseData = {
                 "message": "created",
-                "data": { id: newId, phone_number, description, category }
-            });
+                "data": { id: newId, phone_number, description, category, reports_count: 1, reported_at: new Date() }
+            };
         }
+
+        res.json(responseData);
+        // Emit event to all connected clients
+        io.emit('new_report', responseData.data);
+
     } catch (err) {
         res.status(400).json({ "error": err.message });
     }
 });
 
 // Start server
-app.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor rodando na porta ${PORT}`);
 });
